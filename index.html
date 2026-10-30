@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>if4writer</title>
+  <link rel="stylesheet" href="/src/css/style.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- 테마 일체형 프레임리스 상단 메뉴바 & 다중 탭 바 -->
+    <div id="chrome-container" class="chrome-container">
+      <header class="top-bar" data-tauri-drag-region>
+        <div class="menu-group">
+          <button type="button" id="btn-new-file" class="menu-btn" title="새 탭 열기 (Ctrl+N)">파일(새 파일)</button>
+          <button type="button" id="btn-open-file" class="menu-btn" title="파일 열기 (Ctrl+O)">열기</button>
+          <button type="button" id="btn-save-file" class="menu-btn" title="저장하기 (Ctrl+S) / 우클릭: 다른 이름으로 저장 (Ctrl+Shift+S)">저장하기</button>
+          <button type="button" id="btn-focus-mode" class="menu-btn" title="포커스 모드 토글 (F11 / Ctrl+Shift+F)">포커스</button>
+          <button type="button" id="btn-theme-panel" class="menu-btn" title="테마 및 타이포그래피 커스텀">테마</button>
+          <button type="button" id="btn-settings-panel" class="menu-btn" title="환경 설정">설정</button>
+        </div>
+
+        <div class="drag-spacer" data-tauri-drag-region></div>
+
+        <div class="window-controls">
+          <button type="button" id="win-minimize" class="win-btn" aria-label="최소화" title="최소화">—</button>
+          <button type="button" id="win-maximize" class="win-btn" aria-label="최대화/복원" title="최대화 / 복원">□</button>
+          <button type="button" id="win-close" class="win-btn win-btn-close" aria-label="닫기" title="닫기">×</button>
+        </div>
+      </header>
+
+      <nav class="tab-bar" aria-label="열린 문서 탭">
+        <div id="tab-list" class="tab-list" role="tablist"></div>
+        <button type="button" id="btn-add-tab" class="tab-add-btn" title="새 탭 열기 (Ctrl+N)" aria-label="새 탭">+</button>
+        <div class="tab-drag-fill" data-tauri-drag-region></div>
+      </nav>
+    </div>
+
+    <!-- 메인 텍스트 에디터 영역 -->
+    <main id="editor-scroll" class="editor-scroll">
+      <!-- 열린 탭이 없을 때의 미니멀 빈 화면 상태 -->
+      <div id="empty-state" class="empty-state">
+        <div class="empty-state-inner">
+          <p class="empty-state-title">열려 있는 문서가 없습니다</p>
+          <p class="empty-state-desc">새 문서를 시작하거나 기존 파일(.txt, .rtf, .docx, .hwpx)을 열어 집필을 이어가세요.</p>
+          <div class="empty-state-actions">
+            <button type="button" id="empty-btn-new" class="action-btn subtle-btn">새 파일 (Ctrl+N)</button>
+            <button type="button" id="empty-btn-open" class="action-btn primary-btn">파일 열기 (Ctrl+O)</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="editor-wrapper" class="editor-wrapper hidden">
+        <div
+          id="editor"
+          class="editor-surface"
+          contenteditable="true"
+          spellcheck="false"
+          autocorrect="off"
+          autocapitalize="off"
+          role="textbox"
+          aria-multiline="true"
+          aria-label="본문 편집기"
+          data-placeholder="여기에 글을 쓰기 시작하세요…"
+        ></div>
+      </div>
+    </main>
+
+    <!-- 하단 미니멀 상태 표시줄 -->
+    <footer id="status-bar" class="status-bar">
+      <div id="char-counter" class="status-left"></div>
+      <div id="save-status" class="status-right">열린 문서 없음</div>
+    </footer>
+
+    <!-- 드래그 앤 드롭 안내 오버레이 -->
+    <div id="drop-overlay" class="drop-overlay hidden" aria-hidden="true">
+      <div class="drop-overlay-box">
+        <div class="drop-overlay-title">문서 파일을 놓아 열기</div>
+        <div class="drop-overlay-sub">지원 형식: .txt, .rtf, .docx, .hwpx (순수 텍스트 추출)</div>
+      </div>
+    </div>
+
+    <!-- [테마] 커스텀 사이드 드로어 패널 -->
+    <div id="theme-backdrop" class="panel-backdrop hidden"></div>
+    <aside id="theme-drawer" class="side-drawer hidden" aria-label="테마 및 타이포그래피 설정">
+      <div class="drawer-header">
+        <h2 class="drawer-title">테마 &amp; 타이포그래피</h2>
+        <button type="button" id="close-theme-drawer" class="icon-close-btn" aria-label="닫기">×</button>
+      </div>
+
+      <div class="drawer-body">
+        <section class="drawer-section">
+          <h3 class="section-label">기본 테마 프리셋 (7종)</h3>
+          <div id="builtin-presets" class="preset-grid"></div>
+        </section>
+
+        <section class="drawer-section">
+          <h3 class="section-label">나만의 커스텀 프리셋</h3>
+          <div id="custom-presets-list" class="custom-presets-list"></div>
+          <div class="preset-save-row">
+            <input
+              type="text"
+              id="custom-preset-name"
+              class="text-input"
+              placeholder="새 프리셋 이름 입력…"
+              maxlength="32"
+            />
+            <button type="button" id="btn-save-preset" class="action-btn primary-btn">저장</button>
+          </div>
+        </section>
+
+        <section class="drawer-section">
+          <h3 class="section-label">색상 커스텀</h3>
+          <div class="color-pickers-grid">
+            <label class="color-field">
+              <span>배경색</span>
+              <div class="color-input-wrap">
+                <input type="color" id="input-bg-color" />
+                <span id="label-bg-color" class="mono-value">#F7F7F5</span>
+              </div>
+            </label>
+            <label class="color-field">
+              <span>폰트색</span>
+              <div class="color-input-wrap">
+                <input type="color" id="input-text-color" />
+                <span id="label-text-color" class="mono-value">#1A1A1A</span>
+              </div>
+            </label>
+            <label class="color-field">
+              <span>커서색</span>
+              <div class="color-input-wrap">
+                <input type="color" id="input-cursor-color" />
+                <span id="label-cursor-color" class="mono-value">#00AEEF</span>
+              </div>
+            </label>
+          </div>
+        </section>
+
+        <section class="drawer-section">
+          <h3 class="section-label">본문 폭 &amp; 폰트 패밀리</h3>
+          <div class="control-row">
+            <div class="control-header">
+              <label for="range-wrapper-width">텍스트 가로 폭 (px)</label>
+              <input
+                type="number"
+                id="num-wrapper-width"
+                class="num-input"
+                min="400"
+                max="1200"
+                step="10"
+              />
+            </div>
+            <input
+              type="range"
+              id="range-wrapper-width"
+              class="range-input"
+              min="400"
+              max="1200"
+              step="10"
+            />
+          </div>
+
+          <div class="control-row">
+            <label class="sub-label" for="select-font-preset">시스템 폰트 빠른 선택</label>
+            <select id="select-font-preset" class="select-input">
+              <option value="'SF Mono', Menlo, Consolas, 'Pretendard', 'Pretendard Variable', 'Apple SD Gothic Neo', 'Malgun Gothic', monospace">기본 모노스페이스 + Pretendard</option>
+              <option value="'Pretendard', 'Pretendard Variable', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif">Pretendard (산세리프)</option>
+              <option value="'SF Mono', Menlo, Consolas, 'Apple SD Gothic Neo', 'Malgun Gothic', monospace">시스템 모노스페이스 (Consolas / SF Mono)</option>
+              <option value="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif">시스템 기본 고딕 (맑은 고딕 / SD고딕)</option>
+              <option value="'AppleMyungjo', 'Batang', 'BatangChe', Georgia, serif">바탕체 / 애플명조 (세리프)</option>
+              <option value="'NanumMyeongjo', 'AppleMyungjo', 'Batang', serif">나눔명조</option>
+              <option value="'NanumGothic', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif">나눔고딕</option>
+              <option value="'Courier New', Menlo, 'BatangChe', monospace">Courier New (타자기 감성)</option>
+              <option value="__custom__">직접 입력…</option>
+            </select>
+          </div>
+
+          <div class="control-row">
+            <label class="sub-label" for="input-font-family">폰트 패밀리 직접 입력 (CSS font-family)</label>
+            <input
+              type="text"
+              id="input-font-family"
+              class="text-input"
+              placeholder="'SF Mono', Menlo, Consolas, 'Pretendard', monospace"
+            />
+          </div>
+        </section>
+
+        <section class="drawer-section">
+          <h3 class="section-label">세부 타이포그래피 수치</h3>
+
+          <div class="metric-grid">
+            <div class="metric-item">
+              <div class="control-header">
+                <label for="num-font-size">폰트 크기 (px)</label>
+                <input type="number" id="num-font-size" class="num-input" min="10" max="42" step="1" />
+              </div>
+              <input type="range" id="range-font-size" class="range-input" min="10" max="42" step="1" />
+            </div>
+
+            <div class="metric-item">
+              <div class="control-header">
+                <label for="num-line-height">줄간격 (배수)</label>
+                <input type="number" id="num-line-height" class="num-input" min="1.1" max="3.2" step="0.05" />
+              </div>
+              <input type="range" id="range-line-height" class="range-input" min="1.1" max="3.2" step="0.05" />
+            </div>
+
+            <div class="metric-item">
+              <div class="control-header">
+                <label for="num-letter-spacing">글자간격 (em)</label>
+                <input type="number" id="num-letter-spacing" class="num-input" min="-0.1" max="0.3" step="0.01" />
+              </div>
+              <input type="range" id="range-letter-spacing" class="range-input" min="-0.1" max="0.3" step="0.01" />
+            </div>
+
+            <div class="metric-item">
+              <div class="control-header">
+                <label for="num-para-spacing">문단간격 (px)</label>
+                <input type="number" id="num-para-spacing" class="num-input" min="0" max="60" step="1" />
+              </div>
+              <input type="range" id="range-para-spacing" class="range-input" min="0" max="60" step="1" />
+            </div>
+
+            <div class="metric-item">
+              <div class="control-header">
+                <label for="num-text-indent">첫 줄 들여쓰기</label>
+                <div class="indent-controls">
+                  <input type="number" id="num-text-indent" class="num-input" min="0" max="80" step="0.5" />
+                  <select id="select-indent-unit" class="unit-select">
+                    <option value="em">em</option>
+                    <option value="px">px</option>
+                  </select>
+                </div>
+              </div>
+              <input type="range" id="range-text-indent" class="range-input" min="0" max="10" step="0.25" />
+            </div>
+          </div>
+
+          <div class="reset-row">
+            <button type="button" id="btn-reset-typography" class="action-btn subtle-btn">타이포그래피 기본값 복원</button>
+          </div>
+        </section>
+      </div>
+    </aside>
+
+    <!-- [설정] 모달 패널 -->
+    <div id="settings-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h2 id="settings-modal-title" class="modal-title">환경 설정</h2>
+          <button type="button" id="close-settings-modal" class="icon-close-btn" aria-label="닫기">×</button>
+        </div>
+
+        <div class="modal-body">
+          <!-- 1. 자동저장 간격 -->
+          <div class="setting-block">
+            <div class="setting-row-between">
+              <div>
+                <div class="setting-title">자동저장 간격 (초)</div>
+                <div class="setting-desc">열린 파일 경로가 있는 수정된 탭을 백그라운드에서 덮어써서 저장합니다. (0 입력 시 끔)</div>
+              </div>
+              <div class="setting-inline-input">
+                <input type="number" id="setting-autosave-sec" class="num-input" min="0" max="3600" step="5" />
+                <span class="unit-label">초</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 2. 포커스 모드 흐림 효과 -->
+          <div class="setting-block">
+            <div class="setting-title">포커스 모드 흐림(Dimming) 효과</div>
+            <div class="setting-desc">전체화면 포커스 모드에서 현재 집필 위치 강조 방식을 선택합니다.</div>
+            <div class="radio-group">
+              <label class="radio-option">
+                <input type="radio" name="focus-dim-mode" value="sentence" />
+                <span>현재 문장만 선명하게 (나머지 흐릿)</span>
+              </label>
+              <label class="radio-option">
+                <input type="radio" name="focus-dim-mode" value="paragraph" />
+                <span>현재 문단만 선명하게 (나머지 흐릿)</span>
+              </label>
+              <label class="radio-option">
+                <input type="radio" name="focus-dim-mode" value="none" />
+                <span>흐림 없이 전체 다 선명하게</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- 3 & 4. 글자수 표시 및 기준 -->
+          <div class="setting-block">
+            <div class="setting-row-between">
+              <div>
+                <div class="setting-title">좌측 하단 실시간 글자수 표시</div>
+                <div class="setting-desc">현재 탭 본문의 글자수를 상태바에 표시합니다.</div>
+              </div>
+              <label class="toggle-switch">
+                <input type="checkbox" id="setting-show-char-count" />
+                <span class="toggle-slider"></span>
+              </label>
+            </div>
+
+            <div class="radio-group horizontal-radios">
+              <label class="radio-option">
+                <input type="radio" name="char-count-mode" value="withSpaces" />
+                <span>공백 포함 (디폴트)</span>
+              </label>
+              <label class="radio-option">
+                <input type="radio" name="char-count-mode" value="withoutSpaces" />
+                <span>공백 미포함</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- 5. 스마트 구두점 -->
+          <div class="setting-block">
+            <div class="setting-row-between">
+              <div>
+                <div class="setting-title">스마트 구두점 엔진</div>
+                <div class="setting-desc">둥근 따옴표(“ ” ‘ ’), 말줄임표(…), 줄표(—) 실시간 자동 변환 (실행 취소 지원)</div>
+              </div>
+              <label class="toggle-switch">
+                <input type="checkbox" id="setting-smart-punct" />
+                <span class="toggle-slider"></span>
+              </label>
+            </div>
+
+            <label class="checkbox-option" id="wrap-smart-quote-pair">
+              <input type="checkbox" id="setting-smart-quote-pair" />
+              <span>여는 따옴표 입력 시 닫는 따옴표 자동 완성 및 커서 중앙 이동 (Skip-over 포함)</span>
+            </label>
+          </div>
+
+          <!-- 단축키 안내 (Windows Ctrl / macOS Cmd 자동 표기 연동) -->
+          <div class="setting-block shortcut-hint-block">
+            <div class="setting-title">주요 단축키 안내</div>
+            <div id="shortcut-guide-grid" class="shortcut-grid">
+              <span><kbd data-mod-shortcut="N">Ctrl+N</kbd> 새 탭</span>
+              <span><kbd data-mod-shortcut="O">Ctrl+O</kbd> 열기</span>
+              <span><kbd data-mod-shortcut="S">Ctrl+S</kbd> 저장</span>
+              <span><kbd data-mod-shortcut="Shift+S">Ctrl+Shift+S</kbd> 다른 이름으로 저장</span>
+              <span><kbd data-mod-shortcut="W">Ctrl+W</kbd> 탭 닫기</span>
+              <span><kbd>Ctrl+Tab</kbd> 탭 전환</span>
+              <span><kbd id="kbd-focus-shortcut">F11 / Ctrl+Shift+F</kbd> 포커스 모드</span>
+              <span><kbd>ESC</kbd> 포커스/모달 닫기</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 미저장 변경사항 보호 커스텀 확인 모달 -->
+    <div id="confirm-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-modal-title">
+      <div class="modal-card confirm-card">
+        <h3 id="confirm-modal-title" class="confirm-title">미저장 변경사항 확인</h3>
+        <p id="confirm-modal-message" class="confirm-message">
+          저장하지 않은 변경사항이 있습니다. 저장하시겠습니까?
+        </p>
+        <div class="confirm-actions">
+          <button type="button" id="confirm-btn-save" class="action-btn primary-btn">저장</button>
+          <button type="button" id="confirm-btn-discard" class="action-btn danger-btn">저장 안 함</button>
+          <button type="button" id="confirm-btn-cancel" class="action-btn subtle-btn">취소</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
